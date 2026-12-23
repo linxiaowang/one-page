@@ -48,11 +48,6 @@ export default defineNuxtConfig({
 
   compatibilityDate: '2024-08-14',
 
-  runtimeConfig: {
-    kvRestApiUrl: process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '',
-    kvRestApiToken: process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '',
-  },
-
   nitro: {
     esbuild: {
       options: {
@@ -60,13 +55,9 @@ export default defineNuxtConfig({
       },
     },
     storage: {
-      shares: {
+      data: {
         driver: 'fs',
-        base: './.data/shares',
-      },
-      'user-shares': {
-        driver: 'fs',
-        base: './.data/user-shares',
+        base: './.data',
       },
     },
   },

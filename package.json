@@ -36,7 +36,7 @@
     "vue-tsc": "catalog:dev"
   },
   "dependencies": {
-    "@upstash/redis": "^1.38.3",
+    "@vercel/blob": "^3.0.1",
     "markstream-vue": "catalog:frontend",
     "modern-screenshot": "^4.7.0",
     "nuxt-auth-utils": "^0.5.30"

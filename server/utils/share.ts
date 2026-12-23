@@ -1,12 +1,13 @@
 import type { ReadingFont } from '../../app/constants/reading'
 import { DEFAULT_READING_FONT, normalizeReadingFont } from '../../app/constants/reading'
 import { resolvePageTitleFromMarkdown } from '../../app/utils/markdownTitle'
-import { getRedis, isVercel, storageUnavailable } from './kv'
+import { readStoredJson, removeStoredJson, writeStoredJson } from './dataStore'
 import { indexUserShare, removeUserShare } from './userShares'
 
 const SHARE_ID_PATTERN = /^[a-z0-9]{12}$/i
 
-const SHARE_TTL_SECONDS = 60 * 60 * 24 * 90
+const SHARE_TTL_DAYS = 90
+const SHARE_TTL_SECONDS = 60 * 60 * 24 * SHARE_TTL_DAYS
 const MAX_CONTENT_LENGTH = 500_000
 
 export interface SharePayload {
@@ -29,6 +30,10 @@ function resolveExpiresAt(data: { expiresAt?: unknown, createdAt?: unknown }) {
 
 function isShareExpired(payload: SharePayload) {
   return typeof payload.expiresAt === 'number' && Date.now() > payload.expiresAt
+}
+
+function shareKey(id: string) {
+  return `shares/${id}.json`
 }
 
 function createShareId() {
@@ -132,18 +137,8 @@ export async function saveShare(
     createdAt,
     ...(userId !== undefined && { userId }),
   }
-  const redis = getRedis()
 
-  if (redis) {
-    await redis.set(`share:${id}`, JSON.stringify(payload), { ex: SHARE_TTL_SECONDS })
-  }
-  else if (isVercel()) {
-    storageUnavailable()
-  }
-  else {
-    const storage = useStorage('shares')
-    await storage.setItem(`${id}.json`, payload)
-  }
+  await writeStoredJson(shareKey(id), payload, { ttlDays: SHARE_TTL_DAYS })
 
   if (userId !== undefined) {
     await indexUserShare(userId, {
@@ -158,34 +153,7 @@ export async function saveShare(
 }
 
 async function loadSharePayload(id: string) {
-  const redis = getRedis()
-
-  if (redis) {
-    const raw = await redis.get(`share:${id}`)
-    return normalizeSharePayload(raw)
-  }
-
-  if (isVercel())
-    storageUnavailable()
-
-  const storage = useStorage('shares')
-  const data = await storage.getItem<SharePayload>(`${id}.json`)
-  return normalizeSharePayload(data)
-}
-
-async function deleteSharePayload(id: string) {
-  const redis = getRedis()
-
-  if (redis) {
-    await redis.del(`share:${id}`)
-    return
-  }
-
-  if (isVercel())
-    storageUnavailable()
-
-  const storage = useStorage('shares')
-  await storage.removeItem(`${id}.json`)
+  return normalizeSharePayload(await readStoredJson(shareKey(id)))
 }
 
 export async function getShare(id: string) {
@@ -204,6 +172,6 @@ export async function deleteShare(id: string, userId: number) {
   if (payload.userId !== userId)
     throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
 
-  await deleteSharePayload(id)
+  await removeStoredJson(shareKey(id))
   await removeUserShare(userId, id)
 }

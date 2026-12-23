@@ -1,4 +1,4 @@
-import { getRedis, isVercel, storageUnavailable } from './kv'
+import { readStoredJson, writeStoredJson } from './dataStore'
 
 export interface UserShareEntry {
   id: string
@@ -10,7 +10,7 @@ export interface UserShareEntry {
 const MAX_USER_SHARES = 100
 
 function userSharesKey(userId: number) {
-  return `user-shares:${userId}`
+  return `user-shares/${userId}.json`
 }
 
 function normalizeUserShares(raw: unknown): UserShareEntry[] {
@@ -36,33 +36,11 @@ function pruneUserShares(entries: UserShareEntry[]) {
 }
 
 async function readUserShares(userId: number) {
-  const redis = getRedis()
-
-  if (redis) {
-    const raw = await redis.get(userSharesKey(userId))
-    return normalizeUserShares(typeof raw === 'string' ? JSON.parse(raw) : raw)
-  }
-
-  if (isVercel())
-    storageUnavailable()
-
-  const storage = useStorage('user-shares')
-  return normalizeUserShares(await storage.getItem(`${userId}.json`))
+  return normalizeUserShares(await readStoredJson(userSharesKey(userId)))
 }
 
 async function writeUserShares(userId: number, entries: UserShareEntry[]) {
-  const redis = getRedis()
-
-  if (redis) {
-    await redis.set(userSharesKey(userId), JSON.stringify(entries))
-    return
-  }
-
-  if (isVercel())
-    storageUnavailable()
-
-  const storage = useStorage('user-shares')
-  await storage.setItem(`${userId}.json`, entries)
+  await writeStoredJson(userSharesKey(userId), entries)
 }
 
 export async function indexUserShare(userId: number, entry: UserShareEntry) {
